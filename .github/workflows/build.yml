@@ -160,11 +160,12 @@ jobs:
             echo "::error::缺少产物 exe=[$exe] dmg=[$dmg]"
             exit 1
           fi
-          cp "$exe" "final/打印机管理器.exe"
-          cp "$dmg" "final/打印机管理器.dmg"
+          # GitHub 会把非 ASCII 附件名改写成 default.<ext>，因此发布用 ASCII 名
+          cp "$exe" "final/PrinterManager-windows-x64.exe"
+          cp "$dmg" "final/PrinterManager-macos-arm64.dmg"
           [ -n "$bin" ] && cp "$bin" "final/printer-manager" || true
           [ -n "$deb" ] && cp "$deb" "final/" || true
-          [ -n "$txt" ] && cp "$txt" "final/使用说明.txt" || true
+          [ -n "$txt" ] && cp "$txt" "final/README-zh.txt" || true
           echo "=== 待发布文件 ==="
           ls -lh final
 

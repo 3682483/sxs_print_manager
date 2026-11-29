@@ -8,8 +8,8 @@
 
 | 系统 | 文件 | 用法 |
 | --- | --- | --- |
-| Windows 10 / 11 | `打印机管理器.exe` | 双击运行，免安装（便携，数据在 exe 同级 `data`） |
-| macOS（Apple Silicon） | `打印机管理器.dmg` | 拖进「应用程序」；首次打开需右键 → 打开 |
+| Windows 10 / 11 | `PrinterManager-windows-x64.exe` | 双击运行，免安装（便携，数据在 exe 同级 `data`） |
+| macOS（Apple Silicon） | `PrinterManager-macos-arm64.dmg` | 拖进「应用程序」；首次打开需右键 → 打开 |
 | Linux (Debian / Ubuntu) | `printer-manager_*_amd64.deb` | `sudo apt install ./printer-manager_*.deb` |
 | Linux（免安装） | `printer-manager` | `chmod +x` 后直接运行 |
 
@@ -27,6 +27,8 @@
 - 点「启动服务」，手机连同一 Wi-Fi 扫码即可上传打印
 - Word / Excel / PPT 转换需要本机装有 LibreOffice（macOS：`brew install --cask libreoffice`；Linux：`sudo apt install libreoffice`）
 - 首次运行需在防火墙放行服务端口（默认 8899）
+
+> 附件名用英文是 GitHub 的限制（非 ASCII 会被改写成 default.*），下载后可以随意改名。
 
 ### 注意
 
