@@ -37,13 +37,24 @@ jobs:
       - name: 打包
         run: python build.py
 
+      # 产物统一用 ASCII 文件名进 artifact：
+      # 中文文件名在 artifact 压缩/解压过程中会被改写（变成 default.<ext>），
+      # 到发布那一步再改回中文名。
+      - name: 整理产物
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $exe = Get-ChildItem "build_out/*.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName "out/PrinterManager-windows.exe"
+          Copy-Item "build_out/使用说明.txt" "out/README.txt"
+          Get-ChildItem out | Format-Table Name, Length
+
       - uses: actions/upload-artifact@v4
         with:
           name: PrinterManager-windows
-          path: |
-            build_out/*.exe
-            build_out/使用说明.txt
+          path: out/*
           if-no-files-found: error
+
   macos:
     name: macOS / DMG
     # macos-14 在这个账号下不可用（configuration not supported），用 macos-latest
@@ -64,10 +75,16 @@ jobs:
           chmod +x build_mac.sh
           ./build_mac.sh
 
+      - name: 整理产物
+        run: |
+          mkdir -p out
+          cp dist/*.dmg out/PrinterManager-macos.dmg
+          ls -lh out
+
       - uses: actions/upload-artifact@v4
         with:
           name: PrinterManager-macos
-          path: dist/*.dmg
+          path: out/*
           if-no-files-found: error
 
   linux:
@@ -96,15 +113,20 @@ jobs:
           chmod +x build_linux.sh
           ./build_linux.sh
 
+      - name: 整理产物
+        run: |
+          mkdir -p out
+          cp dist/printer-manager out/printer-manager
+          cp dist/*.deb out/
+          ls -lh out
+
       - uses: actions/upload-artifact@v4
         with:
           name: PrinterManager-linux
-          path: |
-            dist/printer-manager
-            dist/*.deb
+          path: out/*
           if-no-files-found: error
 
-  # 打 tag（v1.0.0 这种）时，把三平台产物自动发成 Release
+  # 打 tag（v1.1.0 这种）时，把三平台产物自动发成 Release
   release:
     name: 发布 Release
     needs: [windows, macos, linux]
@@ -121,11 +143,17 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: 整理产物
+      # 下载得到的仍是 ASCII 名，这里改回用户实际看到的名称
+      - name: 还原文件名
         run: |
-          cp 使用说明.txt release/ 2>/dev/null || true
+          mkdir -p final
+          cp "release/PrinterManager-windows.exe" "final/打印机管理器.exe"
+          cp "release/PrinterManager-macos.dmg" "final/打印机管理器.dmg"
+          cp "release/printer-manager" "final/printer-manager"
+          cp release/*.deb "final/" 2>/dev/null || true
+          cp "release/README.txt" "final/使用说明.txt" 2>/dev/null || true
           echo "=== 待发布文件 ==="
-          ls -lhR release
+          ls -lh final
 
       - name: 发布 Release
         env:
@@ -133,13 +161,11 @@ jobs:
         run: |
           set -o pipefail
           TAG="${{ github.ref_name }}"
-          echo "=== 待发布文件 ==="
-          ls -lhR release
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "已存在 Release $TAG，先删除（保留 tag）再重建"
             gh release delete "$TAG" --yes --cleanup-tag=false || true
           fi
-          if ! out=$(gh release create "$TAG" release/* \
+          if ! out=$(gh release create "$TAG" final/* \
                 --title "打印机管理器 $TAG" \
                 --notes-file RELEASE_NOTES.md 2>&1); then
             echo "::error::gh release create 失败：$(echo "$out" | tail -5 | tr '\n' ' ')"
