@@ -25,7 +25,7 @@ SXS工作室    联系：3682483@qq.com
    整个文件夹复制即可备份/迁移。不需要安装 Python。
 
 【macOS】
-1. 打开「打印机管理器.dmg」，把「打印机管理器.app」拖进「应用程序」。
+1. 下载 PrinterManager-macos-arm64.dmg，打开后把「打印机管理器.app」拖进「应用程序」。
 2. 首次打开若提示“无法验证开发者”：右键点图标选「打开」，
    或在终端执行一次：
      xattr -dr com.apple.quarantine "/Applications/打印机管理器.app"

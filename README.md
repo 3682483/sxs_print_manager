@@ -62,10 +62,13 @@ Windows · macOS · Linux ｜ 单文件运行，无需安装 Python ｜ 免费�
 
 | 系统 | 文件 | 用法 |
 | --- | --- | --- |
-| Windows 10 / 11 | `打印机管理器.exe` | 双击运行，免安装（便携，数据在 exe 同级 `data`） |
-| macOS（Apple Silicon） | `打印机管理器.dmg` | 拖进「应用程序」；首次打开需右键 → 打开 |
+| Windows 10 / 11 | `PrinterManager-windows-x64.exe` | 双击运行，免安装（便携，数据在 exe 同级 `data`） |
+| macOS（Apple Silicon） | `PrinterManager-macos-arm64.dmg` | 拖进「应用程序」；首次打开需右键 → 打开 |
 | Linux (Debian / Ubuntu) | `printer-manager_*.deb` | `sudo apt install ./printer-manager_*.deb` |
 | Linux（免安装） | `printer-manager` | `chmod +x` 后直接运行 |
+
+> 附件用英文名是 GitHub 的限制：非 ASCII 文件名会被改写成 `default.*`，下载后可以随意改名。
+> `README-zh.txt` 就是完整使用说明。
 
 > 各平台包由对应系统的原生 runner 构建（PyInstaller 不支持交叉编译），Windows 上的 exe 无法在 macOS 直接运行。
 
