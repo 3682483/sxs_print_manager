@@ -35,6 +35,7 @@ done
 iconutil -c icns "$ICONSET" -o assets/app.icns
 echo "    图标：assets/app.icns"
 
+if [ ! -d "$PWD/skill" ]; then echo "缺少 skill 目录"; exit 1; fi
 echo "==> 4/5 PyInstaller 打包 .app"
 "$PY" -m PyInstaller --noconfirm --clean --windowed \
   --name "$APP_NAME" \
@@ -44,7 +45,7 @@ echo "==> 4/5 PyInstaller 打包 .app"
   --hidden-import pymupdf --hidden-import fitz \
   --hidden-import qrcode --hidden-import werkzeug.serving \
   --hidden-import flask --hidden-import jinja2 --hidden-import PIL._tkinter_finder \
-  --add-data "skill:skill" \
+  --add-data "$PWD/skill:skill" \
   run.py
 
 echo "==> 5/5 生成 DMG"

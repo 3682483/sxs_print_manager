@@ -27,6 +27,7 @@ echo "==> 2/5 安装依赖"
 echo "==> 3/5 生成图标"
 "$PY" assets/gen_icon.py
 
+if [ ! -d "$PWD/skill" ]; then echo "缺少 skill 目录"; exit 1; fi
 echo "==> 4/5 PyInstaller 打包"
 "$PY" -m PyInstaller --noconfirm --clean --onefile \
   --name "$APP" \
@@ -35,7 +36,7 @@ echo "==> 4/5 PyInstaller 打包"
   --hidden-import pymupdf --hidden-import fitz \
   --hidden-import qrcode --hidden-import werkzeug.serving \
   --hidden-import flask --hidden-import jinja2 --hidden-import PIL._tkinter_finder \
-  --add-data "skill:skill" \
+  --add-data "$PWD/skill:skill" \
   run.py
 
 echo "==> 5/5 生成 .deb"
