@@ -127,23 +127,25 @@ jobs:
           echo "=== 待发布文件 ==="
           ls -lhR release
 
-      - name: 发布（已存在则覆盖同名资产）
+      - name: 发布 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           TAG="${{ github.ref_name }}"
+          echo "=== 待发布文件 ==="
+          ls -lhR release
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG 已存在，更新说明并覆盖资产"
-            gh release edit "$TAG" --title "打印机管理器 $TAG" --notes-file RELEASE_NOTES.md
-            # 清掉不该出现在 Release 里的历史资产
-            gh release delete-asset "$TAG" "打包说明.txt" --yes 2>/dev/null || true
-            gh release upload "$TAG" release/* --clobber
-          else
-            echo "创建 Release $TAG"
-            gh release create "$TAG" release/* \
-              --title "打印机管理器 $TAG" \
-              --notes-file RELEASE_NOTES.md
+            echo "已存在 Release $TAG，先删除（保留 tag）再重建"
+            gh release delete "$TAG" --yes --cleanup-tag=false || true
           fi
+          if ! out=$(gh release create "$TAG" release/* \
+                --title "打印机管理器 $TAG" \
+                --notes-file RELEASE_NOTES.md 2>&1); then
+            echo "::error::gh release create 失败：$(echo "$out" | tail -5 | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "$out"
           echo "=== 发布结果 ==="
           gh release view "$TAG"
-
+          gh release view "$TAG" --json assets -q '.assets[].name'
