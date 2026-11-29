@@ -1,0 +1,20 @@
+name: 探测可用 macOS runner
+
+# 临时工作流：确认这个仓库能用哪些 macOS runner 标签，用完即删
+on: push
+
+jobs:
+  probe:
+    name: probe ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-13, macos-14, macos-15, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    steps:
+      - name: 基本信息
+        run: |
+          uname -m
+          sw_vers
+          echo "runner=${{ matrix.runner }}"
