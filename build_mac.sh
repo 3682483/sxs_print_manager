@@ -9,6 +9,19 @@ APP_NAME="打印机管理器"
 BUNDLE_ID="com.sxs.printerbridge"
 PY="${PYTHON:-python3}"
 
+# CI 里失败时把关键日志输出成注解，便于在 Actions 页面和 API 里看到原因
+LOG_FILE="build_mac.log"
+exec > >(tee "$LOG_FILE") 2>&1
+_ci_on_error() {
+    local code=$?
+    [ $code -eq 0 ] && return
+    echo "::error::build_mac.sh 退出码 $code，最后 20 行日志："
+    tail -20 "$LOG_FILE" 2>/dev/null | sed 's/^/::error::/'
+    exit $code
+}
+trap _ci_on_error EXIT
+
+
 echo "==> 1/5 检查环境"
 "$PY" - <<'EOF'
 import sys
