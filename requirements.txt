@@ -3,7 +3,7 @@
 # Windows 需要 pywin32（打印子系统）；mac/Linux 走 CUPS 命令行，不需要它。
 
 PySide6>=6.6
-PyMuPDF>=1.24
+PyMuPDF>=1.24,<2.0
 Flask>=3.0
 Werkzeug>=3.0
 qrcode>=7.4

@@ -46,13 +46,14 @@ for s in 16 32 128 256 512; do
   sips -z "$d" "$d" assets/app.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o assets/app.icns
+[ -f "$PWD/assets/app.icns" ] || { echo "::error::图标生成失败"; exit 1; }
 echo "    图标：assets/app.icns"
 
 if [ ! -d "$PWD/skill" ]; then echo "缺少 skill 目录"; exit 1; fi
 echo "==> 4/5 PyInstaller 打包 .app"
 "$PY" -m PyInstaller --noconfirm --clean --windowed \
   --name "$APP_NAME" \
-  --icon assets/app.icns \
+  --icon "$PWD/assets/app.icns" \
   --osx-bundle-identifier "$BUNDLE_ID" \
   --distpath dist --workpath build_tmp --specpath build_tmp \
   --hidden-import pymupdf --hidden-import fitz \

@@ -31,7 +31,7 @@ if [ ! -d "$PWD/skill" ]; then echo "缺少 skill 目录"; exit 1; fi
 echo "==> 4/5 PyInstaller 打包"
 "$PY" -m PyInstaller --noconfirm --clean --onefile \
   --name "$APP" \
-  --icon assets/app.png \
+  --icon "$PWD/assets/app.png" \
   --distpath dist --workpath build_tmp --specpath build_tmp \
   --hidden-import pymupdf --hidden-import fitz \
   --hidden-import qrcode --hidden-import werkzeug.serving \
