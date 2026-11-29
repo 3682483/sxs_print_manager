@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# Windows runner 的管道默认用 cp1252，脚本里打印中文会炸；统一开 UTF-8
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
 jobs:
   windows:
     name: Windows / EXE

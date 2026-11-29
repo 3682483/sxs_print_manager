@@ -12,6 +12,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Windows 上 stdout 被重定向到管道时默认用本地代码页（cp1252/cp936），
+# 打印中文或 emoji 会直接抛 UnicodeEncodeError。CI 里没有 PYTHONUTF8=1，
+# 所以这里强制切到 UTF-8，别依赖运行环境。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = Path(__file__).resolve().parent
 APP_NAME = "打印机管理器"
 DIST = ROOT / "build_out"
@@ -45,6 +54,8 @@ HIDDEN = [
 
 
 def main() -> int:
+    print(f"Python {sys.version.split()[0]} @ {sys.platform}")
+    print(f"项目目录：{ROOT}")
     if not ICON.exists():
         subprocess.check_call([sys.executable, str(ROOT / "assets" / "gen_icon.py")])
 
@@ -73,10 +84,19 @@ def main() -> int:
 
     # 若本机装了 LibreOffice，不打包（体积过大），运行时自动探测
     args.append(str(ROOT / "run.py"))
-    print("执行:", " ".join(args[:8]), "...")
-    code = subprocess.call(args)
+    print("执行 PyInstaller 打包 …")
+
+    log_path = ROOT / "build_tmp" / "pyinstaller.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+        code = subprocess.call(args, stdout=logf, stderr=subprocess.STDOUT)
     if code != 0:
-        print("打包失败，退出码", code)
+        print(f"打包失败，退出码 {code}。PyInstaller 输出尾部：")
+        try:
+            tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]
+            print("\n".join(tail))
+        except Exception:
+            pass
         return code
 
     exe = DIST / f"{APP_NAME}.exe"

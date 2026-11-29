@@ -25,3 +25,6 @@ venv/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 本地调试脚本
+/_ci/

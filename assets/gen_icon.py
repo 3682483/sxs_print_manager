@@ -1,8 +1,16 @@
 # -*- coding: utf-8 -*-
 """生成应用图标 assets/app.ico"""
 import os
+import sys
 
 from PIL import Image, ImageDraw
+
+# 同 build.py：Windows 管道输出时强制 UTF-8，避免 print 中文报错
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 SIZE = 256
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
