@@ -74,6 +74,8 @@ class PrintEngine(QObject):
         source: str = "local",
         source_ip: str = "",
         file_name: str = "",
+        notify_url: str = "",
+        agent_key: str = "",
     ) -> int:
         p = Path(path)
         if not p.is_file():
@@ -83,7 +85,7 @@ class PrintEngine(QObject):
             raise ValueError(f"不支持的文件格式：{ext or '无扩展名'}")
 
         target = printer or CONFIG.get("default_printer") or ""
-        ip = source_ip or ("" if source == "local" else "")
+        ip = source_ip or ""
         job_id = self.store.add(
             file_name=file_name or p.name,
             src_path=str(p),
@@ -97,6 +99,8 @@ class PrintEngine(QObject):
             status="queued",
             progress=0,
             message="等待打印",
+            notify_url=(notify_url or "")[:500],
+            agent_key=(agent_key or "")[:80],
         )
         log.info("新任务 #%s %s -> %s (%s份)", job_id, p.name, target or "默认打印机", copies)
         self.jobAdded.emit(job_id)
@@ -123,6 +127,7 @@ class PrintEngine(QObject):
         if rec["status"] == "queued":
             self.store.update(job_id, status="cancelled", message="已取消", finished_at=time.time())
             self.jobUpdated.emit(job_id)
+            self._fire_callback(job_id)
         elif rec["status"] in ("converting", "printing"):
             self.store.update(job_id, message="正在取消…")
             self.jobUpdated.emit(job_id)
@@ -182,6 +187,61 @@ class PrintEngine(QObject):
     def _fail(self, job_id: int, message: str) -> None:
         self._update(job_id, status="failed", message=message[:500], finished_at=time.time())
         log.error("任务 #%s 失败: %s", job_id, message)
+        self._fire_callback(job_id)
+
+    # ------------------------------------------------------------ 回调通知
+    def _fire_callback(self, job_id: int) -> None:
+        """任务进入终态后，把结果 POST 给提交时登记的回调地址"""
+        rec = self.store.get(job_id) or {}
+        url = (rec.get("notify_url") or "").strip()
+        if not url:
+            return
+        if not url.lower().startswith(("http://", "https://")):
+            log.warning("回调地址不合法，已忽略：%s", url)
+            return
+        payload = {
+            "event": "job.finished",
+            "job_id": rec.get("id"),
+            "status": rec.get("status"),
+            "file_name": rec.get("file_name", ""),
+            "printer": rec.get("printer", ""),
+            "copies": rec.get("copies", 1),
+            "pages": rec.get("pages", ""),
+            "total_pages": rec.get("total_pages", 0),
+            "message": rec.get("message", ""),
+            "source": rec.get("source", ""),
+            "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(rec.get("finished_at") or time.time())),
+            "notified_to": url,
+        }
+        threading.Thread(
+            target=self._post_callback, args=(job_id, url, payload), name="callback", daemon=True
+        ).start()
+
+    def _post_callback(self, job_id: int, url: str, payload: dict, attempts: int = 3) -> None:
+        import json
+        import urllib.request
+
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        for i in range(attempts):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={
+                        "Content-Type": "application/json; charset=utf-8",
+                        "User-Agent": f"SXS-Printer/{CONFIG.get('version', '1.0')}",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    if 200 <= getattr(resp, "status", 200) < 300:
+                        self.store.update(job_id, notified=1)
+                        log.info("任务 #%s 结果已回调：%s", job_id, url)
+                        return
+            except Exception as exc:
+                log.warning("回调失败 %s/%s %s：%s", i + 1, attempts, url, exc)
+            time.sleep(2 * (i + 1))
+        log.error("任务 #%s 回调最终失败：%s", job_id, url)
 
     def _process(self, job_id: int) -> None:
         rec = self.store.get(job_id)
@@ -214,6 +274,7 @@ class PrintEngine(QObject):
                      started_at=time.time(), printer=printer)
         if cancel_ev.is_set():
             self._update(job_id, status="cancelled", message="已取消", finished_at=time.time())
+            self._fire_callback(job_id)
             return
         try:
             pdf_path = convert.to_pdf(src, job_tag=f"job{job_id}")
@@ -236,6 +297,7 @@ class PrintEngine(QObject):
 
         if cancel_ev.is_set():
             self._update(job_id, status="cancelled", message="已取消", finished_at=time.time())
+            self._fire_callback(job_id)
             return
 
         # 2) 打印
@@ -266,6 +328,7 @@ class PrintEngine(QObject):
         except PrintCancelled:
             self._update(job_id, status="cancelled", message="已取消", finished_at=time.time(),
                          progress=0)
+            self._fire_callback(job_id)
             return
         except PrintError as exc:
             self._fail(job_id, str(exc))
@@ -284,6 +347,7 @@ class PrintEngine(QObject):
         )
         log.info("任务 #%s 完成: %s 页 x %s 份 -> %s", job_id,
                  res.get("pages"), res.get("copies"), printer)
+        self._fire_callback(job_id)
 
     # ------------------------------------------------------------ 维护
     def cleanup_temp(self, keep_hours: int = 72) -> None:

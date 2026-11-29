@@ -48,8 +48,7 @@ jobs:
     name: macOS / DMG
     # macos-14 在这个账号下不可用（configuration not supported），用 macos-latest
     # 目前指向 macOS 15 / Apple Silicon；需要 Intel 版时改成 macos-13
-    runs-on: macos-latest
-    steps:
+    runs-on: macos-latest    steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5

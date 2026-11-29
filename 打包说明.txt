@@ -78,7 +78,7 @@ Office 文档转换需要 LibreOffice（体积大，不塞进安装包）：
 
 产物：
     dist/printer-manager                       单文件可执行
-    dist/printer-manager_1.0.0_amd64.deb       安装包
+    dist/printer-manager_1.1.0_amd64.deb       安装包
 
 deb 里包含：/opt/printer-manager/、/usr/bin 软链、
             /usr/share/applications/*.desktop、hicolor 图标。

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import sys
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -19,14 +21,14 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu,
-    QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
     QStatusBar, QTabWidget, QTableView, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
 from ..config import APP_NAME, APP_VENDOR, APP_VERSION, CONFIG, SUPPORTED_EXTS, data_dir
 from ..core import backend as printers, convert
-from ..core import sysutil
+from ..core import skill_doc, sysutil
 from ..core.engine import STATUS_TEXT, PrintEngine
 from ..core.server import RemoteServer, local_ips
 from .style import QSS
@@ -339,8 +341,11 @@ class MainWindow(QMainWindow):
         row3.setSpacing(6)
         self.btn_copy = QPushButton("复制链接")
         self.btn_open_web = QPushButton("打开网页")
+        self.btn_ai_tab = QPushButton("AI 接入")
+        self.btn_ai_tab.clicked.connect(lambda: self.tabs.setCurrentIndex(2))
         row3.addWidget(self.btn_copy)
         row3.addWidget(self.btn_open_web)
+        row3.addWidget(self.btn_ai_tab)
         lay2.addLayout(row3)
 
         self.lbl_server_hint = QLabel("同一局域网内的手机/电脑可直接访问；首次使用需在防火墙放行该端口。")
@@ -451,14 +456,16 @@ class MainWindow(QMainWindow):
                 self.qtable.setColumnWidth(i, w)
         qv.addWidget(self.qtable, 1)
         self.tabs.addTab(qwrap, "打印机队列")
+        self.tabs.addTab(self._build_ai_tab(), "AI 接入")
         v.addWidget(self.tabs, 1)
 
         # 日志
         logcard, ll = self._card("运行日志")
+        self.log_card = logcard
         self.log_view = QPlainTextEdit(objectName="log")
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(800)
-        self.log_view.setFixedHeight(132)
+        self.log_view.setFixedHeight(112)
         ll.addWidget(self.log_view)
         lb = QHBoxLayout()
         lb.addStretch(1)
@@ -469,6 +476,223 @@ class MainWindow(QMainWindow):
         ll.addLayout(lb)
         v.addWidget(logcard)
         return wrap
+
+    # ------------------------------------------------------------ AI 接入页
+    def _build_ai_tab(self) -> QWidget:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 8, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        iv = QVBoxLayout(inner)
+        iv.setContentsMargins(0, 0, 18, 0)
+        iv.setSpacing(10)
+
+        intro = QLabel(
+            "把下面的<b>密钥</b>和<b>技能包</b>交给任意智能体（Claude、ChatGPT、WorkBuddy…），"
+            "它就能自己把文件传过来打印，打完还会收到结果通知。"
+        )
+        intro.setWordWrap(True)
+        intro.setObjectName("hint")
+        iv.addWidget(intro)
+
+        # ① 连接信息：地址 + 密钥
+        card1, l1 = self._card("① 连接信息")
+        self.ai_public = QLabel("—", objectName="addr")
+        self.ai_public.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.ai_public.setWordWrap(True)
+        l1.addWidget(self.ai_public)
+
+        prow = QHBoxLayout()
+        prow.setSpacing(6)
+        self.edit_public = QLineEdit(str(CONFIG.get("public_url", "") or ""))
+        self.edit_public.setPlaceholderText("有公网/内网穿透就填这里，如 https://print.example.com")
+        self.btn_public = QPushButton("保存")
+        self.btn_public.setFixedWidth(56)
+        self.btn_public.clicked.connect(self.save_public_url)
+        prow.addWidget(self.edit_public, 1)
+        prow.addWidget(self.btn_public)
+        l1.addLayout(prow)
+
+        self.ai_lan = QLabel("—", objectName="hint")
+        self.ai_lan.setWordWrap(True)
+        self.ai_lan.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        l1.addWidget(self.ai_lan)
+
+        krow = QHBoxLayout()
+        krow.setSpacing(6)
+        krow.addWidget(QLabel("AI 密钥", objectName="hint"))
+        self.ai_key = QLabel(CONFIG.get("agent_key", ""), objectName="token")
+        self.ai_key.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        krow.addWidget(self.ai_key, 1)
+        btn_copy_key = QPushButton("复制")
+        btn_copy_key.setFixedWidth(52)
+        btn_reset_key = QPushButton("重置")
+        btn_reset_key.setFixedWidth(52)
+        btn_reset_key.setObjectName("danger")
+        btn_copy_key.clicked.connect(self.copy_agent_key)
+        btn_reset_key.clicked.connect(self.reset_agent_key)
+        krow.addWidget(btn_copy_key)
+        krow.addWidget(btn_reset_key)
+        l1.addLayout(krow)
+
+        tip1 = QLabel("地址留空 → 用局域网地址（同一网络可用）；填公网地址 → Skill、二维码、回调都换成它。"
+                      "密钥只能提交打印，看不到你的文件，重置后旧密钥立即失效。")
+        tip1.setObjectName("hint")
+        tip1.setWordWrap(True)
+        l1.addWidget(tip1)
+        iv.addWidget(card1)
+
+        # ② 技能包
+        card2, l2 = self._card("② 技能包（给智能体）")
+        brow = QHBoxLayout()
+        brow.setSpacing(6)
+        btn_zip = QPushButton("下载 Skill 包")
+        btn_zip.setObjectName("primary")
+        btn_prompt = QPushButton("复制安装指令")
+        btn_doc = QPushButton("接口文档")
+        btn_zip.clicked.connect(self.download_skill_package)
+        btn_prompt.clicked.connect(self.copy_install_prompt)
+        btn_doc.clicked.connect(self.open_skill_docs)
+        brow.addWidget(btn_zip)
+        brow.addWidget(btn_prompt)
+        brow.addWidget(btn_doc)
+        brow.addStretch(1)
+        btn_test = QPushButton("自检")
+        btn_test.setObjectName("ghost")
+        btn_test.clicked.connect(self.test_agent_api)
+        brow.addWidget(btn_test)
+        l2.addLayout(brow)
+        tip2 = QLabel("「下载 Skill 包」得到一个 zip（里面已填好地址和密钥），解压到智能体的技能目录即可；"
+                      "「复制安装指令」是把整份说明书贴进对话，任何聊天机器人都能用。")
+        tip2.setObjectName("hint")
+        tip2.setWordWrap(True)
+        l2.addWidget(tip2)
+        iv.addWidget(card2)
+
+        # ③ 流程
+        card3, l3 = self._card("③ 它和智能体怎么配合")
+        steps = QLabel(
+            "1. 智能体先 GET /api/agent/info 自检（带密钥），拿到打印机列表\n"
+            "2. 它把文件 POST 到 /api/agent/print，任务立刻出现在「任务列表」\n"
+            "3. 本机转换格式 → 送打印机，进度实时显示\n"
+            "4. 结果通知：默认轮询 /api/agent/job/<id>?wait=25；提交时给了 notify_url 的，"
+            "打完由本机 POST 回调\n"
+            "5. 智能体回你「已发送到 XX 打印机，共 N 页」；失败则转述原因"
+        )
+        steps.setWordWrap(True)
+        steps.setObjectName("hint")
+        l3.addWidget(steps)
+        iv.addWidget(card3)
+
+        iv.addStretch(1)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+        return page
+
+    def update_ai_panel(self) -> None:
+        base = self.server.base_url()
+        public = str(CONFIG.get("public_url", "") or "").strip()
+        self.ai_public.setText(f"当前对外地址：{base}")
+        ips = local_ips() or ["127.0.0.1"]
+        lan = f"http://{self.combo_ip.currentData() or ips[0]}:{self.server.port}/"
+        self.ai_lan.setText(
+            ("外网地址生效中 · 局域网：" if public else "局域网：") + lan
+        )
+        self.ai_key.setText(CONFIG.get("agent_key", ""))
+        if self.edit_public.text().strip() != public:
+            self.edit_public.setText(public)
+
+    def save_public_url(self) -> None:
+        raw = self.edit_public.text().strip()
+        if raw and not raw.lower().startswith(("http://", "https://")):
+            QMessageBox.warning(self, "地址格式不对", "公网地址要以 http:// 或 https:// 开头。")
+            return
+        CONFIG.set("public_url", raw.rstrip("/"))
+        self.update_server_panel()
+        self.update_ai_panel()
+        self.toast("已保存对外地址" if raw else "已清空，改回局域网地址")
+
+    def copy_agent_key(self) -> None:
+        key = CONFIG.get("agent_key", "")
+        QApplication.clipboard().setText(key)
+        self.toast("AI 密钥已复制到剪贴板")
+
+    def reset_agent_key(self) -> None:
+        if QMessageBox.question(self, "重置 AI 密钥",
+                                "重置后旧密钥立即失效，已经装好的智能体需要重新配置。继续？") != QMessageBox.Yes:
+            return
+        from ..config import rand_agent_key
+
+        CONFIG.set("agent_key", rand_agent_key())
+        self.update_ai_panel()
+        self.toast("AI 密钥已重置")
+
+    def _agent_base(self) -> str:
+        return self.server.base_url()
+
+    def download_skill_package(self) -> None:
+        base = self._agent_base()
+        key = CONFIG.get("agent_key", "")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "保存 Skill 包", str(Path.home() / "sxs-print-skill.zip"), "ZIP (*.zip)"
+        )
+        if not path:
+            return
+        try:
+            data = skill_doc.package_zip(base, key)
+            Path(path).write_bytes(data)
+            self.toast(f"已保存：{path}（{len(data) // 1024} KB）")
+            sysutil.open_path(str(Path(path).parent))
+        except Exception as exc:
+            QMessageBox.critical(self, "保存失败", str(exc))
+
+    def copy_install_prompt(self) -> None:
+        base = self._agent_base()
+        key = CONFIG.get("agent_key", "")
+        text = (
+            "请把下面这份技能装进你的技能库，之后我让你打印文件时按它执行。\n\n"
+            "=== 运行参数 ===\n"
+            f"BASE_URL = {base}\n"
+            f"AGENT_KEY = {key}\n\n"
+            "=== SKILL.md ===\n"
+            f"{skill_doc.skill_md(base, key)}\n"
+        )
+        QApplication.clipboard().setText(text)
+        self.toast("安装指令已复制，直接粘贴给智能体即可")
+
+    def open_skill_docs(self) -> None:
+        if not self.server.running:
+            QMessageBox.information(self, "提示", "请先点「启动服务」，再打开接口文档。")
+            return
+        url = f"{self._agent_base()}skill/install.md?key={CONFIG.get('agent_key', '')}"
+        webbrowser.open(url)
+
+    def test_agent_api(self) -> None:
+        if not self.server.running:
+            QMessageBox.information(self, "提示", "请先点「启动服务」。")
+            return
+        base = self._agent_base()
+        key = CONFIG.get("agent_key", "")
+        try:
+            req = urllib.request.Request(
+                base + "api/agent/info", headers={"X-Agent-Key": key, "User-Agent": "pm-selftest"}
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            QMessageBox.critical(self, "自检失败", f"{exc}\n\n地址：{base}")
+            return
+        names = "、".join(p["name"] for p in data.get("printers", [])) or "（无）"
+        QMessageBox.information(
+            self, "自检通过",
+            f"地址：{base}\n默认打印机：{data.get('default_printer') or '未设置'}\n"
+            f"可用打印机：{names}\n文件上限：{data.get('max_upload_mb')} MB",
+        )
 
     # ------------------------------------------------------------ 事件绑定
     def _wire(self) -> None:
@@ -492,12 +716,20 @@ class MainWindow(QMainWindow):
         self.btn_q_cancel.clicked.connect(lambda: self.queue_control("cancel"))
         self.btn_q_purge.clicked.connect(self.purge_queue)
         self.tabs.currentChanged.connect(lambda i: self.refresh_spooler() if i == 1 else None)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
 
         self.engine.jobAdded.connect(self.on_job_changed)
         self.engine.jobUpdated.connect(self.on_job_changed)
         self.engine.logMessage.connect(lambda lv, tx: self.append_log(lv, tx))
         self.engine.busyChanged.connect(self.on_busy)
         LOG_BRIDGE.message.connect(self.append_log)
+
+    def _on_tab_changed(self, idx: int) -> None:
+        """AI 接入页需要更多纵向空间，把日志区先收起来"""
+        try:
+            self.log_card.setVisible(idx != 2)
+        except Exception:
+            pass
 
     # ------------------------------------------------------------ 打印机
     def refresh_printers(self, manual: bool = False) -> None:
@@ -817,12 +1049,18 @@ class MainWindow(QMainWindow):
         self.combo_ip.setVisible(len(ips) > 1)
         self.lbl_addr.setVisible(len(ips) <= 1)
         ip = self.combo_ip.currentData() if len(ips) > 1 else ips[0]
-        url = f"http://{ip}:{self.server.port}/"
-        self.lbl_addr.setText(url)
-        self.lbl_token.setText(CONFIG.get("token", ""))
-        self.update_qr(self.server.url_with_token(ip))
+        # 配了公网地址就用公网地址，手机在外网也能扫码上传
+        base = self.server.base_url(ip)
+        token = CONFIG.get("token", "")
+        self.lbl_addr.setText(base)
+        self.lbl_token.setText(token)
+        self.update_qr(f"{base}?t={token}")
         self.btn_server.setText("停止服务" if self.server.running else "启动服务")
         self.update_pills()
+        try:
+            self.update_ai_panel()
+        except Exception:
+            pass
 
     def update_qr(self, url: str) -> None:
         try:

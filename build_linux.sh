@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 打印机管理器 - Linux 打包脚本
 # 必须在 Linux 上执行（PyInstaller 不支持跨系统交叉编译）
-# 产物：dist/printer-manager（单文件可执行） + dist/printer-manager_1.0.0_<arch>.deb
+# 产物：dist/printer-manager（单文件可执行） + dist/printer-manager_1.1.0_<arch>.deb
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="printer-manager"
 CN_NAME="打印机管理器"
-VERSION="1.0.0"
+VERSION="1.1.0"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 PY="${PYTHON:-python3}"
 
@@ -35,6 +35,7 @@ echo "==> 4/5 PyInstaller 打包"
   --hidden-import pymupdf --hidden-import fitz \
   --hidden-import qrcode --hidden-import werkzeug.serving \
   --hidden-import flask --hidden-import jinja2 --hidden-import PIL._tkinter_finder \
+  --add-data "skill:skill" \
   run.py
 
 echo "==> 5/5 生成 .deb"
@@ -92,7 +93,7 @@ cat <<'TIP'
 
 提示：
   · 直接运行：./dist/printer-manager
-  · 安装 deb： sudo apt install ./dist/printer-manager_1.0.0_amd64.deb
+  · 安装 deb： sudo apt install ./dist/printer-manager_1.1.0_amd64.deb
   · Office 文档转换依赖 LibreOffice： sudo apt install libreoffice
   · 中文字体缺失会显示方块： sudo apt install fonts-noto-cjk
 TIP

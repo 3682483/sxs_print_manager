@@ -76,6 +76,8 @@ def main() -> int:
         "--workpath", str(ROOT / "build_tmp"),
         "--specpath", str(ROOT / "build_tmp"),
         "--paths", str(ROOT),
+        # 技能包要随 exe 一起走：智能体下载时从 _MEIPASS/skill 读
+        "--add-data", f"{ROOT / 'skill'}{os.pathsep}skill",
     ]
     for m in HIDDEN:
         args += ["--hidden-import", m]

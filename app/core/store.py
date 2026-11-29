@@ -28,15 +28,25 @@ CREATE TABLE IF NOT EXISTS tasks (
     total_pages INTEGER DEFAULT 0,
     created_at  REAL    DEFAULT 0,
     started_at  REAL    DEFAULT 0,
-    finished_at REAL    DEFAULT 0
+    finished_at REAL    DEFAULT 0,
+    notify_url  TEXT    DEFAULT '',
+    notified    INTEGER DEFAULT 0,
+    agent_key   TEXT    DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at DESC);
 """
 
+# 老库升级：缺列就补
+MIGRATIONS = {
+    "notify_url": "TEXT DEFAULT ''",
+    "notified": "INTEGER DEFAULT 0",
+    "agent_key": "TEXT DEFAULT ''",
+}
+
 COLUMNS = [
     "id", "file_name", "src_path", "pdf_path", "ext", "size", "source", "source_ip",
     "printer", "copies", "pages", "status", "progress", "message", "total_pages",
-    "created_at", "started_at", "finished_at",
+    "created_at", "started_at", "finished_at", "notify_url", "notified", "agent_key",
 ]
 
 
@@ -48,7 +58,17 @@ class TaskStore:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(SCHEMA)
+            self._migrate()
             self._conn.commit()
+
+    def _migrate(self) -> None:
+        try:
+            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(tasks)")}
+            for name, ddl in MIGRATIONS.items():
+                if name not in cols:
+                    self._conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {ddl}")
+        except Exception:
+            pass
 
     # ------------------------------------------------------------ 写
     def add(self, **fields: Any) -> int:

@@ -44,6 +44,7 @@ echo "==> 4/5 PyInstaller 打包 .app"
   --hidden-import pymupdf --hidden-import fitz \
   --hidden-import qrcode --hidden-import werkzeug.serving \
   --hidden-import flask --hidden-import jinja2 --hidden-import PIL._tkinter_finder \
+  --add-data "skill:skill" \
   run.py
 
 echo "==> 5/5 生成 DMG"

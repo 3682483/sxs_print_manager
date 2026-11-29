@@ -11,7 +11,7 @@ from pathlib import Path
 
 APP_NAME = "打印机管理器"
 APP_ID = "SXS.PrintBridge"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_VENDOR = "SXS工作室"
 
 # 允许远程接收并打印的格式
@@ -102,9 +102,17 @@ def rand_token(n: int = 6) -> str:
     return "".join(random.choice(alphabet) for _ in range(n))
 
 
+def rand_agent_key() -> str:
+    """智能体专用密钥，比上传口令更长的独立凭证"""
+    alphabet = string.ascii_lowercase + string.digits
+    return "sxs_" + "".join(random.choice(alphabet) for _ in range(32))
+
+
 DEFAULTS: dict = {
     "port": 8899,
     "token": "",
+    "agent_key": "",
+    "public_url": "",
     "default_printer": "",
     "copies": 1,
     "dpi": 300,
@@ -125,9 +133,15 @@ class Config:
         self.path = data_dir() / "config.json"
         self.data = dict(DEFAULTS)
         self.load()
+        changed = False
         if not self.data.get("token"):
             self.data["token"] = rand_token()
             self.data["port"] = self._free_port(self.data.get("port", 8899))
+            changed = True
+        if not self.data.get("agent_key"):
+            self.data["agent_key"] = rand_agent_key()
+            changed = True
+        if changed:
             self.save()
 
     # -- io -----------------------------------------------------------
