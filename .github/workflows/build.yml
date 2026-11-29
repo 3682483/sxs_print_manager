@@ -143,19 +143,26 @@ jobs:
           path: release
           merge-multiple: true
 
-      # artifact 传输后文件名可能被改写成 default.<ext>，这里按扩展名还原，
-      # 不依赖原始文件名，稳一点
+      # artifact 解压后可能是子目录 + default.<ext> 这类名字，
+      # 所以递归找文件、按扩展名还原，不依赖路径和原始文件名
       - name: 还原文件名
         run: |
-          ls -lh release
+          echo "=== 下载到的文件 ==="
+          find release -type f | head -40
           mkdir -p final
-          exe=$(ls release/*.exe 2>/dev/null | head -1)
-          dmg=$(ls release/*.dmg 2>/dev/null | head -1)
-          deb=$(ls release/*.deb 2>/dev/null | head -1)
-          txt=$(ls release/*.txt 2>/dev/null | head -1)
-          [ -n "$exe" ] && cp "$exe" "final/打印机管理器.exe" || { echo "::error::缺少 Windows 产物"; exit 1; }
-          [ -n "$dmg" ] && cp "$dmg" "final/打印机管理器.dmg" || { echo "::error::缺少 macOS 产物"; exit 1; }
-          cp release/printer-manager final/printer-manager 2>/dev/null || true
+          exe=$(find release -type f -iname "*.exe" | head -1)
+          dmg=$(find release -type f -iname "*.dmg" | head -1)
+          deb=$(find release -type f -iname "*.deb" | head -1)
+          txt=$(find release -type f -iname "*.txt" | head -1)
+          bin=$(find release -type f -name "printer-manager" | head -1)
+
+          if [ -z "$exe" ] || [ -z "$dmg" ]; then
+            echo "::error::缺少产物 exe=[$exe] dmg=[$dmg]"
+            exit 1
+          fi
+          cp "$exe" "final/打印机管理器.exe"
+          cp "$dmg" "final/打印机管理器.dmg"
+          [ -n "$bin" ] && cp "$bin" "final/printer-manager" || true
           [ -n "$deb" ] && cp "$deb" "final/" || true
           [ -n "$txt" ] && cp "$txt" "final/使用说明.txt" || true
           echo "=== 待发布文件 ==="
