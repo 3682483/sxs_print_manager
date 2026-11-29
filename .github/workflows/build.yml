@@ -143,15 +143,21 @@ jobs:
           path: release
           merge-multiple: true
 
-      # 下载得到的仍是 ASCII 名，这里改回用户实际看到的名称
+      # artifact 传输后文件名可能被改写成 default.<ext>，这里按扩展名还原，
+      # 不依赖原始文件名，稳一点
       - name: 还原文件名
         run: |
+          ls -lh release
           mkdir -p final
-          cp "release/PrinterManager-windows.exe" "final/打印机管理器.exe"
-          cp "release/PrinterManager-macos.dmg" "final/打印机管理器.dmg"
-          cp "release/printer-manager" "final/printer-manager"
-          cp release/*.deb "final/" 2>/dev/null || true
-          cp "release/README.txt" "final/使用说明.txt" 2>/dev/null || true
+          exe=$(ls release/*.exe 2>/dev/null | head -1)
+          dmg=$(ls release/*.dmg 2>/dev/null | head -1)
+          deb=$(ls release/*.deb 2>/dev/null | head -1)
+          txt=$(ls release/*.txt 2>/dev/null | head -1)
+          [ -n "$exe" ] && cp "$exe" "final/打印机管理器.exe" || { echo "::error::缺少 Windows 产物"; exit 1; }
+          [ -n "$dmg" ] && cp "$dmg" "final/打印机管理器.dmg" || { echo "::error::缺少 macOS 产物"; exit 1; }
+          cp release/printer-manager final/printer-manager 2>/dev/null || true
+          [ -n "$deb" ] && cp "$deb" "final/" || true
+          [ -n "$txt" ] && cp "$txt" "final/使用说明.txt" || true
           echo "=== 待发布文件 ==="
           ls -lh final
 
