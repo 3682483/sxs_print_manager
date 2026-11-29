@@ -1,0 +1,132 @@
+打印机管理器 - 三平台打包说明
+SXS工作室
+
+============================================================
+零、先说最关键的一点
+============================================================
+PyInstaller（以及任何同类工具）不能跨系统交叉编译：
+  · Windows 上打不出 .dmg / .deb
+  · macOS 上打不出 .exe
+  · Linux 上打不出 .exe / .dmg
+每个平台的包必须在该平台上构建。所以本仓库给了三套脚本 + 一条云端流水线，
+你手边没有 Mac / Linux 机器时，用 GitHub Actions 出包即可。
+
+代码本身已经跨平台：
+  app/core/backend.py     按 sys.platform 分派后端
+  app/core/win_backend.py Windows：win32print 枚举/队列 + GDI 光栅化打印
+  app/core/cups.py        macOS/Linux：lp / lpstat / lpq / cancel（PDF 原样投递）
+  app/core/convert.py     LibreOffice 路径、字体、COM 兜底都按平台分支
+
+============================================================
+一、最快路径：GitHub Actions（不需要 Mac/Linux 机器）
+============================================================
+1. 在 GitHub 建一个仓库（公开/私有都行），把本项目全部文件传上去：
+       git init
+       git add .
+       git commit -m "printer manager"
+       git remote add origin https://github.com/<你的账号>/<仓库名>.git
+       git push -u origin main
+   （.github/workflows/build.yml 已在项目里，会被自动识别）
+
+2. 打开仓库页面 → Actions → 左侧「构建安装包」→ 右侧「Run workflow」。
+   三个平台并行构建，大约 5~8 分钟。
+
+3. 构建完成后，在本页下方 Artifacts 下载：
+       PrinterManager-windows  -> 打印机管理器.exe
+       PrinterManager-macos    -> 打印机管理器.dmg
+       PrinterManager-linux    -> printer-manager（可执行）+ .deb
+
+4. 以后想重新出包，改完代码再点一次 Run workflow；
+   也可以打 tag 自动触发：git tag v1.0.1 && git push --tags
+
+注意：
+  · 免费额度：私有仓库每月 2000 分钟；公开仓库不限。
+  · macOS runner 产出的是「未签名」包，用户首次打开需右键→打开
+    （或 xattr -dr com.apple.quarantine）。要正式分发得申请
+    Apple Developer ID 并做 codesign + notarize，那需要付费账号。
+  · macOS 包默认是 runner 的架构（macos-14 = Apple Silicon/arm64）。
+    要同时支持 Intel 老机器，把 runs-on 改成 macos-13 再跑一次，
+    或在脚本里加 --target-arch universal2（体积约翻倍）。
+
+============================================================
+二、在 Mac 上本地构建
+============================================================
+前置：Xcode 命令行工具（xcode-select --install）、Python 3.9+
+
+    cd PrinterManager
+    chmod +x build_mac.sh
+    ./build_mac.sh
+
+产物：
+    dist/打印机管理器.app
+    dist/打印机管理器.dmg      <- 分发这个
+
+脚本做了：装依赖 → 用 sips/iconutil 生成 .icns → PyInstaller --windowed
+          → hdiutil 打 dmg。
+
+Office 文档转换需要 LibreOffice（体积大，不塞进安装包）：
+    brew install --cask libreoffice
+
+============================================================
+三、在 Linux 上本地构建
+============================================================
+前置：Python 3.9+、dpkg-deb（Debian/Ubuntu 自带）
+
+    cd PrinterManager
+    chmod +x build_linux.sh
+    ./build_linux.sh
+
+产物：
+    dist/printer-manager                       单文件可执行
+    dist/printer-manager_1.0.0_amd64.deb       安装包
+
+deb 里包含：/opt/printer-manager/、/usr/bin 软链、
+            /usr/share/applications/*.desktop、hicolor 图标。
+依赖已写进 DEBIAN/control（cups-client、libgl1、libxcb-* 等）。
+建议再装：sudo apt install libreoffice fonts-noto-cjk
+
+想换 AppImage 也行，装上 appimagetool 后：
+    appimagetool AppDir printer-manager.AppImage
+
+============================================================
+四、在 Windows 上构建（本机已可用）
+============================================================
+    C:\Python313\python.exe build.py
+
+产物：build_out\打印机管理器.exe（单文件，约 86MB）
+
+注意必须用 C:\Python313\python.exe，PATH 里那个 python 是另一套环境，
+依赖不在这儿。
+
+============================================================
+五、代码结构（改功能时看这里）
+============================================================
+app/config.py            配置/路径/支持格式
+app/core/backend.py      打印后端分派（PEP 562 转发）
+app/core/win_backend.py  Windows 后端（薄封装）
+app/core/printers.py     win32print：枚举、队列、SetJob 控制
+app/core/render.py       GDI 打印：PDF 渲染成位图 → StretchBlt 输出
+app/core/cups.py         CUPS 后端：lpstat/lpq 解析、lp 投递、cancel/hold
+app/core/convert.py      统一转 PDF：LibreOffice 常驻预热 / Office COM / PyMuPDF
+app/core/engine.py       任务队列线程 + 状态机
+app/core/store.py        SQLite 任务历史
+app/core/server.py       Flask 上传服务（Token 鉴权）
+app/core/web_page.py     手机端上传页面（内嵌 HTML）
+app/ui/                  PySide6 界面
+run.py                   入口（带崩溃日志钩子）
+build.py / build_mac.sh / build_linux.sh / .github/workflows/build.yml
+
+============================================================
+六、平台差异备忘
+============================================================
+1. 打印路径不同：
+   Windows 把 PDF 按 300dpi 渲染成位图再交给驱动（兼容一切驱动，
+   但文件大、速度一般）；mac/Linux 直接把 PDF 交给 CUPS（更清晰更快），
+   页范围用 -o page-ranges、份数用 -n、适应纸张用 -o fit-to-page。
+2. 「打印精度 / 页面边距」设置只在 Windows 生效，mac/Linux 界面上已隐藏。
+3. Windows 队列用 EnumJobs；mac/Linux 用 lpq + lpstat 合并（lpq 给文件名，
+   lpstat 给提交时间）。命令统一以 LC_ALL=C 执行，防止中文 locale 破坏解析。
+4. 取消作业：Windows 是 SetJob；mac/Linux 是 cancel，暂停/继续用
+   lp -i <printer>-<id> -H hold|resume。
+5. 添加打印机仍走系统设置（Windows 设置 / macOS 系统设置 / lpadmin），
+   本程序只做队列管理与远程接单。

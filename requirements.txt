@@ -1,0 +1,12 @@
+# -*- coding: utf-8 -*-
+# 打印机管理器 - 第三方依赖
+# Windows 需要 pywin32（打印子系统）；mac/Linux 走 CUPS 命令行，不需要它。
+
+PySide6>=6.6
+PyMuPDF>=1.24
+Flask>=3.0
+Werkzeug>=3.0
+qrcode>=7.4
+Pillow>=10.0
+pyinstaller>=6.0
+pywin32>=306; sys_platform == "win32"

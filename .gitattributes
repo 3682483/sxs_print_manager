@@ -1,0 +1,12 @@
+# 统一换行，避免 Windows 上编辑后 Linux/macOS 构建脚本带 CRLF 跑不起来
+* text=auto
+*.sh   text eol=lf
+*.py   text eol=lf
+*.yml  text eol=lf
+*.txt  text eol=lf
+*.md   text eol=lf
+*.exe  binary
+*.dmg  binary
+*.deb  binary
+*.ico  binary
+*.png  binary
